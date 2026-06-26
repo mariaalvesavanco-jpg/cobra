@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jogo da Cobrinha</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+body{
+    margin:0;
+    height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    background: radial-gradient(circle at top, #1b2a3a, #05070d);
+    font-family: 'VT323', monospace;
+    color:white;
+}
+
+.game{
+    position:relative;
+    padding:18px;
+    border-radius:22px;
+    background: rgba(255,255,255,0.04);
+    border:1px solid rgba(255,255,255,0.1);
+}
+
+canvas{
+    background:#070a10;
+    border-radius:14px;
+    display:block;
+}
+
+.topbar{
+    display:flex;
+    justify-content:space-between;
+    margin-bottom:8px;
+    font-size:22px;
+}
+
+.overlay{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    background:rgba(0,0,0,0.6);
+    border-radius:14px;
+    text-align:center;
+}
+
+.hidden{ display:none; }
+
+.title{
+    font-size:34px;
+    color:#22c55e;
+}
+
+.subtitle{
+    margin-top:10px;
+    font-size:18px;
+    color:#9ca3af;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+    <div class="topbar">
+        <div id="score">PONTOS: 0</div>
+        <div id="best">RECORDE: 0</div>
+    </div>
+
+    <canvas id="canvas" width="420" height="420"></canvas>
+
+    <div id="start" class="overlay">
+        <div class="title">JOGO DA COBRINHA</div>
+        <div class="subtitle">PRESSIONE ESPAÇO</div>
+    </div>
+
+    <div id="gameover" class="overlay hidden">
+        <div class="title">PERDEU</div>
+        <div class="subtitle">PRESSIONE ESPAÇO</div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const grid = 20;
+const size = canvas.width / grid;
+
+let snake, dir, food, pontos, recorde, running;
+let last = 0;
+let speed = 110;
+
+// ✅ FIX: converte corretamente para número
+recorde = parseInt(localStorage.getItem("bestSnake")) || 0;
+document.getElementById("best").innerText = "RECORDE: " + recorde;
+
+function reset(){
+    snake = [{x:10,y:10}];
+    dir = {x:1,y:0};
+    food = spawnFood();
+    pontos = 0;
+    running = false;
+    speed = 110;
+
+    document.getElementById("score").innerText = "PONTOS: 0";
+}
+
+function spawnFood(){
+    return {
+        x: Math.floor(Math.random()*grid),
+        y: Math.floor(Math.random()*grid)
+    };
+}
+
+document.addEventListener("keydown", e=>{
+    if(e.code === "Space") startGame();
+
+    if(!running) return;
+
+    if(e.key==="ArrowUp" && dir.y!==1) dir={x:0,y:-1};
+    if(e.key==="ArrowDown" && dir.y!==-1) dir={x:0,y:1};
+    if(e.key==="ArrowLeft" && dir.x!==1) dir={x:-1,y:0};
+    if(e.key==="ArrowRight" && dir.x!==-1) dir={x:1,y:0};
+});
+
+function startGame(){
+    reset();
+    running = true;
+
+    document.getElementById("start").classList.add("hidden");
+    document.getElementById("gameover").classList.add("hidden");
+}
+
+function gameOver(){
+    running = false;
+    document.getElementById("gameover").classList.remove("hidden");
+
+    if(pontos > recorde){
+        recorde = pontos;
+
+        localStorage.setItem("bestSnake", String(recorde));
+
+        document.getElementById("best").innerText = "RECORDE: " + recorde;
+    }
+}
+
+function drawApple(){
+    const cx = food.x*size + size/2;
+    const cy = food.y*size + size/2;
+
+    const pulse = 0.85 + Math.sin(Date.now()*0.01)*0.1;
+
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.scale(pulse,pulse);
+
+    ctx.fillStyle="#ff3b6b";
+    ctx.beginPath();
+    ctx.arc(0,0,size/2.8,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function drawSnake(){
+    for(let i=0;i<snake.length;i++){
+        const s = snake[i];
+
+        ctx.fillStyle = i===0 ? "#22c55e" : "#16a34a";
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = "#22c55e";
+
+        ctx.fillRect(
+            s.x*size+2,
+            s.y*size+2,
+            size-4,
+            size-4
+        );
+    }
+
+    ctx.shadowBlur = 0;
+}
+
+function draw(){
+    ctx.fillStyle="#070a10";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    drawApple();
+    drawSnake();
+}
+
+function update(){
+    let head = {
+        x:snake[0].x+dir.x,
+        y:snake[0].y+dir.y
+    };
+
+    if(head.x<0||head.y<0||head.x>=grid||head.y>=grid){
+        return gameOver();
+    }
+
+    for(let p of snake){
+        if(p.x===head.x && p.y===head.y){
+            return gameOver();
+        }
+    }
+
+    snake.unshift(head);
+
+    if(head.x===food.x && head.y===food.y){
+        pontos++;
+        document.getElementById("score").innerText="PONTOS: "+pontos;
+        food = spawnFood();
+
+        if(speed > 55) speed -= 1;
+    } else {
+        snake.pop();
+    }
+}
+
+function loop(t){
+    requestAnimationFrame(loop);
+
+    if(!running){
+        draw();
+        return;
+    }
+
+    if(t-last>speed){
+        last=t;
+        update();
+    }
+
+    draw();
+}
+
+reset();
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>
